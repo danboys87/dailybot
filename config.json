@@ -1,0 +1,45 @@
+{
+  "universe": {
+    "mode": "all",
+    "file": "universe.json",
+    "minVolume24hUsdt": 200000,
+    "excludeBases": []
+  },
+  "topGainers": 20,
+  "delaySec": 60,
+  "positionSizeUsdt": 50,
+  "feePct": 0.1,
+  "paperSlipPct": 0.3,
+  "maxOpenPositions": 3,
+  "maxSignalAgeMin": 120,
+  "maxEntryGapPct": 3,
+  "management": {
+    "enabled": true,
+    "intervalSec": 60
+  },
+  "notify": {
+    "onStart": true,
+    "scanSummary": true,
+    "onTrade": true,
+    "onError": true
+  },
+  "timezone": "Asia/Jakarta",
+  "strategy": {
+    "signal": {
+      "bodyMinPct": 60,
+      "upperWickMaxPct": 15,
+      "allowEngulfing": true,
+      "requireCloseAbovePrevHigh": true,
+      "volLookback": 5,
+      "volMult": 1.5
+    },
+    "risk": {
+      "stopBufferPct": 0.1,
+      "rr": 2,
+      "maxStopPct": 0,
+      "trailing": true,
+      "trailN": 1,
+      "trailAfterR": 0
+    }
+  }
+}

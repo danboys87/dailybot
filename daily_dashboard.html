@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bot Daily</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1a1a1a;--mut:#6b7280;--card:#f6f7f9;--bd:#e3e5e8;--up:#0a8f4d;--dn:#d33;--ac:#2563eb}
+@media(prefers-color-scheme:dark){:root{--bg:#111418;--fg:#e8eaed;--mut:#9aa0a6;--card:#1a1e24;--bd:#2c323a;--up:#3ddc84;--dn:#ff6b6b;--ac:#6ea8ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+.wrap{max-width:1150px;margin:0 auto;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:12px}
+h1{font-size:18px;margin:0}.mut{color:var(--mut);font-size:13px}
+button{font:inherit;background:var(--ac);color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}button:disabled{opacity:.5}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--bd);margin-bottom:16px;overflow-x:auto}
+nav a{padding:8px 14px;cursor:pointer;color:var(--mut);border-bottom:2px solid transparent;white-space:nowrap}
+nav a.on{color:var(--fg);border-color:var(--ac);font-weight:600}
+h2{font-size:15px;margin:20px 0 8px}
+.box{overflow-x:auto;border:1px solid var(--bd);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:560px}
+th,td{padding:8px 10px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--bd)}
+th{background:var(--card);color:var(--mut);font-weight:600;font-size:12px}tr:last-child td{border-bottom:0}
+.up{color:var(--up)}.dn{color:var(--dn)}.empty{padding:16px;color:var(--mut)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border-radius:8px;padding:10px 12px}.stat b{display:block;font-size:18px}
+.sec{display:none}.sec.on{display:block}
+pre{background:var(--card);padding:10px;border-radius:8px;overflow:auto;font-size:12px;max-height:240px}
+.warn{padding:10px 14px;margin-bottom:12px}
+tr.sig td{background:rgba(37,99,235,.08)}
+</style></head><body><div class="wrap">
+<header><div><h1>Bot Daily: candle bullish + volume (Bitget spot, PAPER)</h1><div class="mut" id="meta">memuat...</div></div>
+<button id="scan">Scan sekarang</button></header>
+<nav><a data-t="pos" class="on">Posisi Terbuka</a><a data-t="scn">Scan Terakhir</a><a data-t="his">History Trade</a><a data-t="cfg">Konfigurasi</a></nav>
+
+<div class="sec on" id="pos"><h2>Posisi terbuka (paper)</h2><div class="mut" id="mgmt" style="margin:-4px 0 8px"></div><div class="box" id="posT"></div></div>
+<div class="sec" id="scn"><h2>Top gainer 24 jam yang discan <span class="mut" id="scnMeta"></span></h2><div class="box" id="scnT"></div>
+<p class="mut">Sinyal BUY = hijau + (body besar atau engulfing) + wick atas minim + close di atas high kemarin + volume di atas ambang. Baris biru = lolos semua syarat.</p></div>
+<div class="sec" id="his"><div class="stats" id="stats"></div><div class="box" id="hisT"></div></div>
+<div class="sec" id="cfg"><h2>Konfigurasi aktif</h2><div id="cfgWarn"></div><div class="box" id="cfgT"></div>
+<p class="mut">Ubah lewat <code>config.json</code> di folder data (atau variabel <code>CONFIG_JSON</code>) lalu restart bot. Ambang volume: <code>strategy.signal.volMult</code>.</p>
+<h2>Log terbaru</h2><pre id="log"></pre></div></div>
+<script>
+const $=s=>document.querySelector(s);let S=null;
+const esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fT=t=>t?new Date(t).toLocaleString('id-ID',{timeZone:S?.config?.timezone||'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'}):'-';
+const n=(v,d=4)=>v==null||!isFinite(v)?'-':(+v).toLocaleString('en-US',{maximumFractionDigits:d});
+const sg=v=>v>0?'up':v<0?'dn':'';const pc=v=>v==null||!isFinite(v)?'-':`<span class="${sg(v)}">${v>0?'+':''}${n(v,2)}%</span>`;
+const tbl=(h,rows,cls)=>rows.length?`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map((r,i)=>`<tr${cls&&cls[i]?` class="${cls[i]}"`:''}>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`:'<div class="empty">Belum ada data.</div>';
+const yn=v=>v==null?'-':v?'<span class="up">ya</span>':'<span class="dn">tidak</span>';
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{'x-token':localStorage.getItem('tok')||''}});
+ if(r.status===401){const t=prompt('Token dashboard:');if(!t)throw new Error('unauthorized');localStorage.setItem('tok',t);return api(p,o)}return r.json()}
+function render(){
+ const c=S.config,st=c.strategy,f=c.feePct/100;
+ $('#posT').innerHTML=tbl(['Pair','Masuk','Entry','Harga terakhir','PnL %','PnL USDT','R','Stop loss','Take profit','Jarak stop','Ukuran'],S.positions.map(p=>{
+  const px=p.lastPrice,val=px?p.qty*px*(1-f):null,pnl=val==null?null:val-p.sizeUsdt;
+  return [`<b>${esc(p.symbol)}</b>`,fT(p.entryTime),n(p.entryPrice),n(px),pnl==null?'-':pc(pnl/p.sizeUsdt*100),pnl==null?'-':`<span class="${sg(pnl)}">${n(pnl,2)}</span>`,pnl==null?'-':n(pnl/p.riskUsdt,2)+'R',n(p.stop)+(p.trailed?' <span class="mut">(trailing)</span>':''),n(p.tp),n(p.stopPct,1)+'%',n(p.sizeUsdt,0)+' USDT']}));
+ const lc=Math.max(0,...S.positions.map(p=>p.lastCheck||0));$('#mgmt').textContent=S.positions.length&&lc?`Posisi dicek terakhir: ${fT(lc)} (tiap ${c.management.intervalSec} detik)`:'';
+ const sc=S.scan,rows=sc?sc.rows:[];
+ $('#scnMeta').textContent=sc?`(${fT(sc.time)}, ${rows.length} pair dicek dari ${sc.universeSize} ticker)`:'';
+ $('#scnT').innerHTML=tbl(['#','Pair','Naik 24j','Harga','Vol 24j (USDT)','Hijau','Body %','Wick atas %','Close > high kemarin','Engulfing','Volume x','Sinyal','Hasil'],rows.map(r=>[r.rank,`<b>${esc(r.symbol)}</b>`,pc(r.chg24*100),n(r.price),n(r.volUsdt,0),yn(r.green),n(r.bodyPct,0),n(r.wickPct,0),yn(r.breakout),yn(r.engulf),r.volRatio!=null?n(r.volRatio,1)+'x':'-',r.signal?'<b class="up">BUY</b>':'-',`<span class="${r.result==='Dibuka'?'up':'mut'}">${esc(r.result)}</span>`]),rows.map(r=>r.signal?'sig':''));
+ const T=S.trades,w=T.filter(t=>t.pnlUsdt>0),gp=w.reduce((a,t)=>a+t.pnlUsdt,0),gl=Math.abs(T.filter(t=>t.pnlUsdt<=0).reduce((a,t)=>a+t.pnlUsdt,0)),tot=T.reduce((a,t)=>a+t.pnlUsdt,0),ar=T.length?T.reduce((a,t)=>a+(t.r||0),0)/T.length:null;
+ $('#stats').innerHTML=[['Total trade',T.length],['Win rate',T.length?n(w.length/T.length*100,1)+'%':'-'],['Total PnL',`<span class="${sg(tot)}">${n(tot,2)} USDT</span>`],['Profit factor',gl?n(gp/gl,2):(gp?'∞':'-')],['Rata-rata R',ar==null?'-':n(ar,2)+'R']].map(([a,b])=>`<div class="stat"><span class="mut">${a}</span><b>${b}</b></div>`).join('');
+ $('#hisT').innerHTML=tbl(['Pair','Masuk','Keluar','Entry','Keluar harga','Alasan','R','PnL %','PnL USDT'],T.map(t=>[`<b>${esc(t.symbol)}</b>`,fT(t.entryTime),fT(t.exitTime),n(t.entryPrice),n(t.exitPrice),esc(t.reason),n(t.r,2),pc(t.pnlPct),`<span class="${sg(t.pnlUsdt)}">${n(t.pnlUsdt,2)}</span>`]));
+ $('#log').textContent=S.log.map(l=>fT(l.t)+'  '+l.m).join('\n')||'-';
+ const si=S.scanInfo,sig=st.signal,rk=st.risk,u=c.universe;
+ $('#cfgT').innerHTML=tbl(['Parameter','Nilai'],[
+  ['Mode','PAPER (tidak ada order ke exchange)'],['Universe',u.mode==='list'?'daftar koin di '+esc(u.file):'semua pair USDT Bitget spot'],['Top gainer 24 jam',c.topGainers],['Volume 24 jam minimum',n(u.minVolume24hUsdt,0)+' USDT'],
+  ['Jadwal scan','tiap close candle harian UTC (07:00 WIB) + '+c.delaySec+' detik'],['Scan terakhir',si?`${si.checked} dicek, sinyal ${si.signals}, dibuka ${si.opened}, error ${si.errors}, ${si.seconds} dtk`:'-'],
+  ['Ukuran posisi',c.positionSizeUsdt+' USDT'],['Maks posisi terbuka',c.maxOpenPositions],['Fee per sisi',c.feePct+'%'],['Slippage paper (exit stop)',c.paperSlipPct+'%'],
+  ['Batas umur sinyal',c.maxSignalAgeMin+' menit'],['Batas gap harga entry vs close',c.maxEntryGapPct+'%'],
+  ['Body besar',`body >= ${sig.bodyMinPct}% dari range`],['Engulfing menggantikan body besar',sig.allowEngulfing?'ya':'tidak'],['Wick atas maksimum',sig.upperWickMaxPct+'% dari range'],['Close di atas high kemarin',sig.requireCloseAbovePrevHigh?'wajib':'tidak'],
+  ['<b>Ambang volume</b>',`<b>volume > ${sig.volMult}x</b> rata-rata ${sig.volLookback} candle sebelumnya`],
+  ['Stop loss','low candle sinyal - '+rk.stopBufferPct+'%'],['Take profit',rk.rr+'R'],['Batas jarak stop',rk.maxStopPct>0?rk.maxStopPct+'%':'tanpa batas'],
+  ['Trailing',rk.trailing?`stop naik ke low terendah ${rk.trailN} candle harian terakhir`+(rk.trailAfterR>0?`, aktif setelah +${rk.trailAfterR}R`:''):'OFF'],
+  ['Notifikasi',esc(S.notifyProvider)],['Sumber konfigurasi',esc(S.configInfo.source)]]);
+ const cw=S.configInfo.warnings||[];$('#cfgWarn').innerHTML=cw.length?`<div class="box warn"><b class="dn">Peringatan konfigurasi</b><br>${cw.map(w=>'<span class="mut">'+esc(w)+'</span>').join('<br>')}</div>`:'';
+ tick()}
+function tick(){if(!S)return;const d=S.nextScan?Math.max(0,Math.round((S.nextScan-Date.now())/1000)):0,h=Math.floor(d/3600),m=Math.floor(d%3600/60),s=d%60;
+ $('#meta').textContent=`Scan terakhir: ${fT(S.lastScan)} | Scan berikutnya: ${fT(S.nextScan)} (${h}j ${m}m ${s}d lagi)`}
+async function load(){try{S=await api('/api/state');render()}catch(e){$('#meta').textContent='Gagal memuat: '+e.message}}
+document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>{document.querySelectorAll('nav a,.sec').forEach(x=>x.classList.remove('on'));a.classList.add('on');$('#'+a.dataset.t).classList.add('on')});
+$('#scan').onclick=async()=>{$('#scan').disabled=true;await api('/api/scan',{method:'POST'});setTimeout(()=>{load();$('#scan').disabled=false},4000)};
+load();setInterval(load,15000);setInterval(tick,1000);
+</script></body></html>
