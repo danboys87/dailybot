@@ -1,0 +1,13 @@
+# ===== Notifikasi Telegram =====
+NOTIFY_PROVIDER=telegram
+TELEGRAM_BOT_TOKEN=ISI_TOKEN_DARI_BOTFATHER
+TELEGRAM_CHAT_ID=ISI_CHAT_ID_ANDA
+
+# ===== Dashboard =====
+# Wajib diisi kalau bot dijalankan di server publik (Railway)
+DASHBOARD_TOKEN=ISI_PASSWORD_DASHBOARD
+PORT=3000
+
+# ===== Penyimpanan data (state.json, config.json) =====
+# Lokal: folder ./data. Di Railway: arahkan ke Volume, mis. /data
+DATA_DIR=./data
